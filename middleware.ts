@@ -1,31 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const SESSION_COOKIE_NAME = "setoraja_admin_session";
+const ADMIN_COOKIE_NAME = "setoraja_admin_session";
+const RESIDENT_COOKIE_NAME = "setoraja_resident_session";
+
+/**
+ * Cek validitas cookie sesi (base64 JSON dengan field expiresAt).
+ * Dipakai untuk admin & warga (cookie terpisah).
+ */
+function isValidSession(value?: string): boolean {
+  if (!value) return false;
+  try {
+    const data = JSON.parse(atob(value)) as { expiresAt?: string };
+    if (!data.expiresAt) return false;
+    return new Date(data.expiresAt) >= new Date();
+  } catch {
+    return false;
+  }
+}
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Protect /admin routes
+  // Proteksi /admin (cookie admin)
   if (pathname.startsWith("/admin")) {
-    // Allow /admin/login
-    if (pathname === "/admin/login") {
-      return NextResponse.next();
-    }
+    if (pathname === "/admin/login") return NextResponse.next();
 
-    const session = request.cookies.get(SESSION_COOKIE_NAME);
-    
-    if (!session) {
+    if (!isValidSession(request.cookies.get(ADMIN_COOKIE_NAME)?.value)) {
       return NextResponse.redirect(new URL("/admin/login", request.url));
     }
+  }
 
-    try {
-      // Basic verification (atob check)
-      const sessionData = JSON.parse(atob(session.value));
-      if (new Date(sessionData.expiresAt) < new Date()) {
-        return NextResponse.redirect(new URL("/admin/login", request.url));
-      }
-    } catch (e) {
-      return NextResponse.redirect(new URL("/admin/login", request.url));
+  // Proteksi /resident (cookie warga) — cookie terpisah dari admin
+  if (pathname.startsWith("/resident")) {
+    if (pathname === "/resident/login") return NextResponse.next();
+
+    if (!isValidSession(request.cookies.get(RESIDENT_COOKIE_NAME)?.value)) {
+      return NextResponse.redirect(new URL("/resident/login", request.url));
     }
   }
 
@@ -33,5 +43,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/resident/:path*"],
 };

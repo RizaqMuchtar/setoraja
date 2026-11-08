@@ -68,6 +68,17 @@ export interface Database {
         Insert: Omit<Database['public']['Tables']['deposits']['Row'], 'id' | 'deposit_date'>
         Update: Partial<Database['public']['Tables']['deposits']['Insert']>
       }
+      cart_items: {
+        Row: {
+          id: string
+          resident_id: string
+          reward_id: string
+          quantity: number
+          created_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['cart_items']['Row'], 'id' | 'created_at'>
+        Update: Partial<Database['public']['Tables']['cart_items']['Insert']>
+      }
       redemptions: {
         Row: {
           id: string
@@ -82,6 +93,30 @@ export interface Database {
         }
         Insert: Omit<Database['public']['Tables']['redemptions']['Row'], 'id' | 'redemption_date' | 'fulfilled_at' | 'fulfilled_by'>
         Update: Partial<Database['public']['Tables']['redemptions']['Insert']>
+      }
+    }
+    Functions: {
+      redeem_reward: {
+        Args: {
+          p_resident_id: string
+          p_items: {
+            reward_id: string
+            quantity: number
+          }[]
+        }
+        Returns: {
+          ok: boolean
+          message: string
+          new_balance?: number
+          points_spent?: number
+        }
+      }
+      increment_user_points: {
+        Args: {
+          user_id: string
+          points: number
+        }
+        Returns: undefined
       }
     }
   }
