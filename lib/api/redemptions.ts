@@ -2,8 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { Database } from "@/lib/supabase/types";
 
 export type Redemption = Database['public']['Tables']['redemptions']['Row'] & {
-  users?: { full_name: string; resident_code: string };
-  rewards?: { item_name: string };
+  resident?: { full_name: string; resident_code: string } | null;
+  reward?: { item_name: string } | null;
 };
 
 export async function getRedemptions() {
@@ -12,13 +12,13 @@ export async function getRedemptions() {
     .from('redemptions')
     .select(`
       *,
-      users:resident_id(full_name, resident_code),
-      rewards:reward_id(item_name)
+      resident:users!redemptions_resident_id_fkey(full_name, resident_code),
+      reward:rewards!redemptions_reward_id_fkey(item_name)
     `)
     .order('redemption_date', { ascending: false });
   
   if (error) throw error;
-  return data as Redemption[];
+  return data as unknown as Redemption[];
 }
 
 export async function fulfillRedemption(id: string, officerId: string) {

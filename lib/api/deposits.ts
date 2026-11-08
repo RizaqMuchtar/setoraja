@@ -2,8 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { Database } from "@/lib/supabase/types";
 
 export type Deposit = Database['public']['Tables']['deposits']['Row'] & {
-  users?: { full_name: string; resident_code: string };
-  waste_categories?: { name: string; unit: string };
+  resident?: { full_name: string; resident_code: string } | null;
+  category?: { name: string; unit: string } | null;
 };
 
 export async function getDeposits(limit = 50) {
@@ -12,14 +12,14 @@ export async function getDeposits(limit = 50) {
     .from('deposits')
     .select(`
       *,
-      users:resident_id(full_name, resident_code),
-      waste_categories:category_id(name, unit)
+      resident:users!deposits_resident_id_fkey(full_name, resident_code),
+      category:waste_categories!deposits_category_id_fkey(name, unit)
     `)
     .order('deposit_date', { ascending: false })
     .limit(limit);
   
   if (error) throw error;
-  return data as Deposit[];
+  return data as unknown as Deposit[];
 }
 
 export async function createDeposit(deposit: Omit<Database['public']['Tables']['deposits']['Insert'], 'id' | 'deposit_date'>) {

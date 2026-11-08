@@ -26,6 +26,16 @@ export async function createReward(reward: Omit<Reward, 'id' | 'created_at' | 'u
   return data;
 }
 
+export async function deleteReward(id: string) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('rewards')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+}
+
 export async function updateReward(id: string, updates: Partial<Reward>) {
   const supabase = await createClient();
   const { data, error } = await supabase

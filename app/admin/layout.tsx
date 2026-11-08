@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { 
   LayoutDashboard, 
   PlusCircle, 
+  ClipboardList,
   History, 
   Gift, 
   Users, 
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils";
 const sidebarLinks = [
   { name: "Beranda", href: "/admin/dashboard", icon: LayoutDashboard },
   { name: "Input Setoran", href: "/admin/deposits/new", icon: PlusCircle },
+  { name: "Riwayat Setoran", href: "/admin/deposits", icon: ClipboardList },
   { name: "Antrean Penukaran", href: "/admin/redemptions", icon: History },
   { name: "Kelola Hadiah", href: "/admin/rewards", icon: Gift },
   { name: "Data Warga", href: "/admin/residents", icon: Users },
@@ -44,10 +46,9 @@ export default function AdminLayout({
   }
 
   const handleLogout = async () => {
-    // We would call /api/auth/logout here
-    // For now, just delete session and redirect
-    document.cookie = "setoraja_admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;";
+    await fetch("/api/auth/logout", { method: "POST" });
     router.push("/admin/login");
+    router.refresh();
   };
 
   return (
