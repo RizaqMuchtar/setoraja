@@ -1,29 +1,51 @@
-import { getReport } from "@/lib/api/reports";
+import { getReport, PeriodType } from "@/lib/api/reports";
+import { getCategories } from "@/lib/api/categories";
 import ReportsClient from "./reports-client";
+import ReportsTabs from "./reports-tabs";
 
-// Data selalu diambil terbaru dari Supabase (bukan di-cache).
 export const dynamic = "force-dynamic";
-
-// Format bulan yang valid: YYYY-MM dengan bulan 01-12.
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-function currentMonth(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${now.getFullYear()}-${month}`;
-}
 
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ 
+    periodType?: string;
+    year?: string;
+    month?: string;
+    quarter?: string;
+    categories?: string;
+  }>;
 }) {
-  // Di Next.js 15, searchParams adalah Promise.
   const params = await searchParams;
-  const month =
-    params.month && MONTH_PATTERN.test(params.month) ? params.month : currentMonth();
+  
+  const filter = {
+    periodType: (params.periodType as PeriodType) || "month",
+    year: parseInt(params.year || new Date().getFullYear().toString()),
+    month: parseInt(params.month || (new Date().getMonth() + 1).toString()),
+    quarter: parseInt(params.quarter || Math.ceil((new Date().getMonth() + 1) / 3).toString()),
+    categoryIds: params.categories?.split(",").filter(Boolean),
+  };
 
-  const report = await getReport(month);
+  const [report, categories] = await Promise.all([
+    getReport(filter),
+    getCategories()
+  ]);
 
-  return <ReportsClient report={report} month={month} />;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col">
+        <h2 className="text-2xl font-bold text-gray-900">Laporan</h2>
+        <p className="text-sm text-gray-500">
+          Analisis dan unduh rekapitulasi data Bank Sampah.
+        </p>
+      </div>
+
+      <ReportsTabs />
+      
+      <ReportsClient 
+        report={report} 
+        categories={categories} 
+      />
+    </div>
+  );
 }

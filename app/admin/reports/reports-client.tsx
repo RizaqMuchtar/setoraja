@@ -1,8 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import {
-  Calendar,
   FileText,
   Package,
   Printer,
@@ -10,45 +9,43 @@ import {
   TrendingUp,
   Users,
   Zap,
+  Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-type CategoryReport = {
-  categoryId: string;
-  name: string;
-  unit: string;
-  weight: number;
-  points: number;
-  count: number;
-};
-
-type Report = {
-  month: string;
-  totalDeposits: number;
-  totalWeight: number;
-  totalPointsDistributed: number;
-  uniqueResidents: number;
-  byCategory: CategoryReport[];
-};
+import { Report } from "@/lib/api/reports";
+import { WasteCategory } from "@/lib/api/categories";
+import FilterBar from "./filter-bar";
+import ReportDocument from "./report-document";
+import { exportToCSV } from "@/lib/utils/csv-export";
 
 type Props = {
   report: Report;
-  month: string;
+  categories: WasteCategory[];
 };
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
 }
 
-export default function ReportsClient({ report, month }: Props) {
-  const router = useRouter();
-
-  const handleMonthChange = (value: string) => {
-    if (!value) return;
-    router.push(`/admin/reports?month=${value}`);
-  };
+export default function ReportsClient({ report, categories }: Props) {
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   const hasData = report.totalDeposits > 0;
+
+  const months = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+  ];
+
+  let periodText = "";
+  const { filter } = report;
+  if (filter.periodType === "month") {
+    periodText = `${months[filter.month! - 1]} ${filter.year}`;
+  } else if (filter.periodType === "quarter") {
+    periodText = `Kuartal ${filter.quarter}, ${filter.year}`;
+  } else {
+    periodText = `Tahun ${filter.year}`;
+  }
 
   const summaryCards = [
     {
@@ -77,34 +74,66 @@ export default function ReportsClient({ report, month }: Props) {
     },
   ];
 
+  const handleExportSummary = () => {
+    const headers = ["Kategori", "Satuan", "Jumlah Setoran", "Total Berat", "Total Poin"];
+    const rows = report.byCategory.map(c => [
+      c.name,
+      c.unit,
+      c.count,
+      c.weight,
+      c.points
+    ]);
+    exportToCSV(`Laporan_Setoran_Ringkasan_${periodText.replace(/ /g, "_")}`, headers, rows);
+  };
+
+  const handleExportDetails = () => {
+    const headers = ["Tanggal", "Kode Warga", "Nama Warga", "Kategori", "Berat", "Satuan", "Poin"];
+    const rows = report.details.map(d => [
+      new Date(d.date).toLocaleDateString("id-ID"),
+      d.residentCode,
+      d.residentName,
+      d.categoryName,
+      d.weight,
+      d.unit,
+      d.points
+    ]);
+    exportToCSV(`Laporan_Setoran_Transaksi_${periodText.replace(/ /g, "_")}`, headers, rows);
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900 text-left">Laporan</h2>
-          <p className="text-sm text-gray-500 text-left">
-            Rekap data setoran sampah per periode bulan.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <Calendar size={18} className="text-gray-400" />
-            </span>
-            <input
-              type="month"
-              value={month}
-              onChange={(e) => handleMonthChange(e.target.value)}
-              className="pl-10 pr-3 py-2 border border-gray-300 rounded-md text-sm text-gray-700 bg-white focus:ring-green-500 focus:border-green-500"
-            />
-          </div>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <FilterBar categories={categories} />
+        
+        <div className="flex flex-wrap gap-2 mb-6">
           <button
-            onClick={() => window.print()}
-            className="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 shadow-sm"
+            onClick={() => setIsPreviewOpen(true)}
+            className="inline-flex items-center px-4 py-2 bg-green-600 border border-transparent text-sm font-medium rounded-md text-white hover:bg-green-700 shadow-sm transition-colors"
           >
             <Printer className="-ml-1 mr-2 h-4 w-4" />
-            Cetak
+            Generate Laporan
           </button>
+          
+          <div className="relative group">
+            <button className="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 shadow-sm transition-colors">
+              <Download className="-ml-1 mr-2 h-4 w-4" />
+              Export CSV
+            </button>
+            <div className="absolute right-0 bottom-full mb-2 w-48 bg-white border border-gray-200 rounded-md shadow-lg hidden group-hover:block z-10">
+              <button 
+                onClick={handleExportSummary}
+                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 border-b border-gray-100"
+              >
+                Ringkasan Kategori
+              </button>
+              <button 
+                onClick={handleExportDetails}
+                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+              >
+                Data Transaksi Mentah
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -118,8 +147,8 @@ export default function ReportsClient({ report, month }: Props) {
             <div className={cn("p-3 rounded-full inline-flex", card.color)}>
               <card.icon size={22} />
             </div>
-            <p className="mt-4 text-sm text-gray-500 text-left">{card.label}</p>
-            <p className="mt-1 text-2xl font-black text-gray-900 text-left">{card.value}</p>
+            <p className="mt-4 text-sm text-gray-500">{card.label}</p>
+            <p className="mt-1 text-2xl font-black text-gray-900">{card.value}</p>
           </div>
         ))}
       </div>
@@ -183,11 +212,34 @@ export default function ReportsClient({ report, month }: Props) {
               Belum ada data setoran
             </h3>
             <p className="mt-1 text-sm text-gray-500 max-w-sm">
-              Tidak ada setoran sampah pada periode ini. Coba pilih bulan lain.
+              Tidak ada setoran sampah pada periode ini. Coba ubah filter.
             </p>
           </div>
         )}
       </div>
+
+      {/* Modal Laporan */}
+      <ReportDocument
+        isOpen={isPreviewOpen}
+        onClose={() => setIsPreviewOpen(false)}
+        title="Laporan Setoran Sampah"
+        periodText={periodText}
+        type="deposit"
+        summaryCards={[
+          { label: "Total Setoran", value: formatNumber(report.totalDeposits) },
+          { label: "Total Berat", value: `${formatNumber(report.totalWeight)} kg` },
+          { label: "Total Poin", value: formatNumber(report.totalPointsDistributed) },
+          { label: "Warga Unik", value: formatNumber(report.uniqueResidents) },
+        ]}
+        tableHeaders={["Kategori", "Satuan", "Jumlah Setoran", "Total Berat", "Total Poin"]}
+        tableRows={report.byCategory.map(c => [
+          c.name,
+          c.unit,
+          formatNumber(c.count),
+          `${formatNumber(c.weight)} ${c.unit}`,
+          formatNumber(c.points)
+        ])}
+      />
     </div>
   );
 }
