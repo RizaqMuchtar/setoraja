@@ -12,6 +12,7 @@ import {
   Zap,
   Loader2,
 } from "lucide-react";
+import ConfirmModal from "@/components/ui/confirm-modal";
 import { fulfillRedemptionAction } from "./actions";
 
 type Redemption = {
@@ -60,6 +61,15 @@ export default function RedemptionsClient({ initialRedemptions }: Props) {
   const [error, setError] = useState("");
   const [processingId, setProcessingId] = useState<string | null>(null);
 
+  // State modal konfirmasi
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    redemption: Redemption | null;
+  }>({
+    isOpen: false,
+    redemption: null,
+  });
+
   const pendingCount = initialRedemptions.filter(
     (r) => r.status === "pending"
   ).length;
@@ -76,16 +86,28 @@ export default function RedemptionsClient({ initialRedemptions }: Props) {
   });
 
   const handleFulfill = (redemption: Redemption) => {
-    const name = redemption.resident?.full_name ?? "warga ini";
-    if (!confirm(`Serahkan "${redemption.reward?.item_name ?? "hadiah"}" kepada ${name}?`)) {
-      return;
-    }
+    setConfirmModal({
+      isOpen: true,
+      redemption,
+    });
+  };
+
+  const closeConfirmModal = () => {
+    if (isPending) return;
+    setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleConfirmFulfill = () => {
+    const { redemption } = confirmModal;
+    if (!redemption) return;
+
     setError("");
     setProcessingId(redemption.id);
 
     startTransition(async () => {
       try {
         await fulfillRedemptionAction(redemption.id);
+        setConfirmModal((prev) => ({ ...prev, isOpen: false, redemption: null }));
         router.refresh();
       } catch (err) {
         setError(
@@ -251,6 +273,29 @@ export default function RedemptionsClient({ initialRedemptions }: Props) {
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        title="Konfirmasi Penyerahan"
+        message={
+          <>
+            Serahkan{" "}
+            <strong>
+              {confirmModal.redemption?.reward?.item_name ?? "hadiah"}
+            </strong>{" "}
+            kepada{" "}
+            <strong>
+              {confirmModal.redemption?.resident?.full_name ?? "warga ini"}
+            </strong>
+            ?
+          </>
+        }
+        confirmLabel="Serahkan Hadiah"
+        variant="success"
+        isPending={isPending}
+        onConfirm={handleConfirmFulfill}
+        onCancel={closeConfirmModal}
+      />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   X,
   Plus,
 } from "lucide-react";
+import ConfirmModal from "@/components/ui/confirm-modal";
 import {
   updateResidentStatusAction,
   resetResidentPasswordAction,
@@ -44,6 +45,17 @@ export default function ResidentsClient({ initialResidents }: Props) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [modalError, setModalError] = useState("");
+
+  // State modal konfirmasi status (blokir/buka)
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    resident: Resident | null;
+    nextStatus: "active" | "blocked";
+  }>({
+    isOpen: false,
+    resident: null,
+    nextStatus: "active",
+  });
 
   const q = searchQuery.toLowerCase();
   const filteredResidents = initialResidents.filter(
@@ -96,16 +108,27 @@ export default function ResidentsClient({ initialResidents }: Props) {
 
   const handleToggleStatus = (resident: Resident) => {
     const nextStatus = resident.status === "active" ? "blocked" : "active";
-    const message =
-      nextStatus === "blocked"
-        ? `Blokir warga "${resident.full_name}"?`
-        : `Buka blokir warga "${resident.full_name}"?`;
-    if (!confirm(message)) return;
-    setError("");
+    setStatusModal({
+      isOpen: true,
+      resident,
+      nextStatus,
+    });
+  };
 
+  const closeStatusModal = () => {
+    if (isPending) return;
+    setStatusModal((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleConfirmStatus = () => {
+    const { resident, nextStatus } = statusModal;
+    if (!resident) return;
+
+    setError("");
     startTransition(async () => {
       try {
         await updateResidentStatusAction(resident.id, nextStatus);
+        setStatusModal((prev) => ({ ...prev, isOpen: false, resident: null }));
         router.refresh();
       } catch (err) {
         setError(
@@ -307,6 +330,27 @@ export default function ResidentsClient({ initialResidents }: Props) {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={statusModal.isOpen}
+        title={
+          statusModal.nextStatus === "blocked" ? "Blokir Warga" : "Buka Blokir"
+        }
+        message={
+          <>
+            Apakah Anda yakin ingin{" "}
+            {statusModal.nextStatus === "blocked" ? "memblokir" : "membuka blokir"}{" "}
+            warga <strong>{statusModal.resident?.full_name}</strong>?
+          </>
+        }
+        confirmLabel={
+          statusModal.nextStatus === "blocked" ? "Blokir" : "Buka Blokir"
+        }
+        variant={statusModal.nextStatus === "blocked" ? "danger" : "success"}
+        isPending={isPending}
+        onConfirm={handleConfirmStatus}
+        onCancel={closeStatusModal}
+      />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   Loader2,
   X,
 } from "lucide-react";
+import ConfirmModal from "@/components/ui/confirm-modal";
 import {
   createCategoryAction,
   updateCategoryAction,
@@ -48,6 +49,10 @@ export default function CategoriesClient({ initialCategories }: Props) {
   const [unit, setUnit] = useState("kg");
   const [multiplier, setMultiplier] = useState("");
   const [isActive, setIsActive] = useState(true);
+
+  // State modal hapus
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<Category | null>(null);
 
   const filteredCategories = initialCategories.filter((c) =>
     c.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -104,13 +109,26 @@ export default function CategoriesClient({ initialCategories }: Props) {
     });
   };
 
-  const handleDelete = (category: Category) => {
-    if (!confirm(`Hapus kategori "${category.name}"?`)) return;
+  const openDeleteConfirm = (category: Category) => {
+    setItemToDelete(category);
+    setIsDeleteModalOpen(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (isPending) return;
+    setIsDeleteModalOpen(false);
+    setItemToDelete(null);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!itemToDelete) return;
     setError("");
 
     startTransition(async () => {
       try {
-        await deleteCategoryAction(category.id);
+        await deleteCategoryAction(itemToDelete.id);
+        setIsDeleteModalOpen(false);
+        setItemToDelete(null);
         router.refresh();
       } catch (err) {
         setError(
@@ -213,10 +231,10 @@ export default function CategoriesClient({ initialCategories }: Props) {
                         <Edit2 size={18} />
                       </button>
                       <button
-                        onClick={() => handleDelete(category)}
-                        className="text-red-600 hover:text-red-900"
-                        title="Hapus"
-                      >
+                          onClick={() => openDeleteConfirm(item)}
+                          className="text-red-600 hover:text-red-900"
+                          title="Hapus"
+                        >
                         <Trash2 size={18} />
                       </button>
                     </div>
@@ -314,6 +332,23 @@ export default function CategoriesClient({ initialCategories }: Props) {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={isDeleteModalOpen}
+        title="Konfirmasi Hapus"
+        message={
+          <>
+            Apakah Anda yakin ingin menghapus kategori{" "}
+            <strong>{itemToDelete?.name}</strong>? Tindakan ini tidak dapat
+            dibatalkan.
+          </>
+        }
+        confirmLabel="Hapus Kategori"
+        variant="danger"
+        isPending={isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={closeDeleteModal}
+      />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   Loader2,
   X,
 } from "lucide-react";
+import ConfirmModal from "@/components/ui/confirm-modal";
 import {
   createRewardAction,
   updateRewardAction,
@@ -53,6 +54,10 @@ export default function RewardsClient({ initialRewards }: Props) {
   const [imageUrl, setImageUrl] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [modalError, setModalError] = useState("");
+
+  // State modal hapus
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<Reward | null>(null);
 
   const filteredRewards = initialRewards.filter((r) =>
     r.item_name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -117,13 +122,26 @@ export default function RewardsClient({ initialRewards }: Props) {
     });
   };
 
-  const handleDelete = (reward: Reward) => {
-    if (!confirm(`Hapus hadiah "${reward.item_name}"?`)) return;
+  const openDeleteConfirm = (reward: Reward) => {
+    setItemToDelete(reward);
+    setIsDeleteModalOpen(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (isPending) return;
+    setIsDeleteModalOpen(false);
+    setItemToDelete(null);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!itemToDelete) return;
     setError("");
 
     startTransition(async () => {
       try {
-        await deleteRewardAction(reward.id);
+        await deleteRewardAction(itemToDelete.id);
+        setIsDeleteModalOpen(false);
+        setItemToDelete(null);
         router.refresh();
       } catch (err) {
         setError(
@@ -249,7 +267,7 @@ export default function RewardsClient({ initialRewards }: Props) {
                           <Edit2 size={18} />
                         </button>
                         <button
-                          onClick={() => handleDelete(item)}
+                          onClick={() => openDeleteConfirm(item)}
                           disabled={isPending}
                           className="text-red-600 hover:text-red-900 disabled:opacity-50"
                           title="Hapus"
@@ -379,6 +397,23 @@ export default function RewardsClient({ initialRewards }: Props) {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={isDeleteModalOpen}
+        title="Konfirmasi Hapus"
+        message={
+          <>
+            Apakah Anda yakin ingin menghapus hadiah{" "}
+            <strong>{itemToDelete?.item_name}</strong>? Tindakan ini tidak dapat
+            dibatalkan.
+          </>
+        }
+        confirmLabel="Hapus Hadiah"
+        variant="danger"
+        isPending={isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={closeDeleteModal}
+      />
     </div>
   );
 }

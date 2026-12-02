@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
+import ConfirmModal from "@/components/ui/confirm-modal";
 import {
   changePasswordAction,
   updateProfileAction,
@@ -25,7 +26,7 @@ type Banner = { type: "success" | "error"; text: string } | null;
 
 export default function ProfileClient({ profile }: { profile: ResidentProfile }) {
   const router = useRouter();
-  const [modal, setModal] = useState<"edit" | "password" | "help" | null>(null);
+  const [modal, setModal] = useState<"edit" | "password" | "help" | "logout" | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -83,7 +84,10 @@ export default function ProfileClient({ profile }: { profile: ResidentProfile })
   };
 
   const handleLogout = () => {
-    if (!confirm("Keluar dari akun ini?")) return;
+    setModal("logout");
+  };
+
+  const handleConfirmLogout = () => {
     startTransition(async () => {
       await fetch("/api/auth/resident-logout", { method: "POST" });
       router.push("/");
@@ -279,6 +283,17 @@ export default function ProfileClient({ profile }: { profile: ResidentProfile })
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={modal === "logout"}
+        title="Konfirmasi Keluar"
+        message="Apakah Anda yakin ingin keluar dari akun ini?"
+        confirmLabel="Keluar Sekarang"
+        variant="warning"
+        isPending={isPending}
+        onConfirm={handleConfirmLogout}
+        onCancel={closeModal}
+      />
     </div>
   );
 }
