@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus,
@@ -18,7 +18,6 @@ import {
   createRewardAction,
   updateRewardAction,
   deleteRewardAction,
-  type RewardInput,
 } from "./actions";
 
 type Reward = {
@@ -36,6 +35,7 @@ type Props = {
 };
 
 const LOW_STOCK_THRESHOLD = 10;
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2MB
 const DEFAULT_REWARD_IMAGE = "/BankSampahLogoJosJis.png";
 
 export default function RewardsClient({ initialRewards }: Props) {
@@ -56,9 +56,39 @@ export default function RewardsClient({ initialRewards }: Props) {
   const [pointCost, setPointCost] = useState("");
   const [stock, setStock] = useState("");
   const [supplier, setSupplier] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [modalError, setModalError] = useState("");
+
+  // Upload gambar (file + preview)
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState(""); // URL lama / objectURL
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const applyFile = (file: File) => {
+    setModalError("");
+    if (!file.type.startsWith("image/")) {
+      setModalError("File harus berupa gambar.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_SIZE) {
+      setModalError("Ukuran gambar maksimal 2MB.");
+      return;
+    }
+    setImageFile(file);
+    setImagePreview((prev) => {
+      if (prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
+  };
+
+  const clearImage = () => {
+    setImageFile(null);
+    setImagePreview((prev) => {
+      if (prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return "";
+    });
+  };
 
   // State modal hapus
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -74,7 +104,7 @@ export default function RewardsClient({ initialRewards }: Props) {
     setPointCost("");
     setStock("");
     setSupplier("");
-    setImageUrl("");
+    clearImage();
     setIsActive(true);
     setModalError("");
     setIsModalOpen(true);
@@ -86,7 +116,8 @@ export default function RewardsClient({ initialRewards }: Props) {
     setPointCost(String(Number(reward.point_cost)));
     setStock(String(Number(reward.stock_quantity)));
     setSupplier(reward.supplier ?? "");
-    setImageUrl(reward.image_url ?? "");
+    setImageFile(null);
+    setImagePreview(reward.image_url ?? "");
     setIsActive(reward.is_active);
     setModalError("");
     setIsModalOpen(true);
@@ -101,21 +132,20 @@ export default function RewardsClient({ initialRewards }: Props) {
     e.preventDefault();
     setModalError("");
 
-    const payload: RewardInput = {
-      item_name: itemName,
-      point_cost: Number(pointCost),
-      stock_quantity: Number(stock),
-      supplier: supplier.trim() || null,
-      image_url: imageUrl.trim() || null,
-      is_active: isActive,
-    };
+    const formData = new FormData();
+    formData.set("item_name", itemName);
+    formData.set("point_cost", String(Number(pointCost)));
+    formData.set("stock_quantity", String(Number(stock)));
+    formData.set("supplier", supplier);
+    formData.set("is_active", String(isActive));
+    if (imageFile) formData.set("image", imageFile);
 
     startTransition(async () => {
       try {
         if (editing) {
-          await updateRewardAction(editing.id, payload);
+          await updateRewardAction(editing.id, formData);
         } else {
-          await createRewardAction(payload);
+          await createRewardAction(formData);
         }
         setIsModalOpen(false);
         router.refresh();
@@ -366,14 +396,61 @@ export default function RewardsClient({ initialRewards }: Props) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1 text-left">URL Gambar (opsional)</label>
-                <input
-                  type="url"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-green-500 focus:border-green-500"
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1 text-left">Gambar Barang (opsional)</label>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) applyFile(file);
+                  }}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`relative border-2 border-dashed rounded-md p-4 text-center cursor-pointer transition-colors ${
+                    isDragging ? "border-green-500 bg-green-50" : "border-gray-300 hover:border-green-400"
+                  }`}
+                >
+                  {imagePreview ? (
+                    <div className="flex flex-col items-center space-y-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={imagePreview}
+                        alt="Preview"
+                        className="h-24 w-24 object-cover rounded-md border border-gray-200"
+                      />
+                      <span className="text-xs text-gray-500">Klik atau tarik gambar lain untuk mengganti</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          clearImage();
+                        }}
+                        className="text-xs font-medium text-red-600 hover:text-red-800"
+                      >
+                        Hapus gambar
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-gray-500">
+                      Tarik &amp; lepas gambar di sini, atau klik untuk pilih file (maks 2MB)
+                    </p>
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) applyFile(file);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
               </div>
 
               <label className="flex items-center space-x-2 text-sm text-gray-700">

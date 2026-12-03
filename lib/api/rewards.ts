@@ -14,6 +14,18 @@ export async function getRewards() {
   return data;
 }
 
+export async function getRewardById(id: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('rewards')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
 export async function createReward(reward: Omit<Reward, 'id' | 'created_at' | 'updated_at'>) {
   const supabase = await createClient();
   const { data, error } = await supabase
