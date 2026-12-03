@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -10,13 +10,16 @@ import {
   CheckCircle2,
   ArrowLeft,
   Loader2,
+  QrCode,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   searchResidentsAction,
   createDepositAction,
+  getResidentByCodeAction,
   type ResidentOption,
 } from "./actions";
+import QrScanner from "./qr-scanner";
 
 type Category = {
   id: string;
@@ -41,6 +44,7 @@ export default function NewDepositClient({ categories }: Props) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [successPoints, setSuccessPoints] = useState<number | null>(null);
+  const [showScanner, setShowScanner] = useState(false);
 
   const selectedCategory = categories.find((c) => c.id === categoryId) ?? null;
   const weightValue = parseFloat(weight);
@@ -83,6 +87,27 @@ export default function NewDepositClient({ categories }: Props) {
     setResults([]);
     setError("");
   };
+
+  const closeScanner = useCallback(() => {
+    setShowScanner(false);
+  }, []);
+
+  const handleScanResult = useCallback(async (code: string) => {
+    setShowScanner(false);
+    try {
+      const data = await getResidentByCodeAction(code);
+      if (data) {
+        setResident(data);
+        setQuery("");
+        setResults([]);
+        setError("");
+      } else {
+        setError("Kode warga tidak ditemukan.");
+      }
+    } catch {
+      setError("Gagal membaca data warga.");
+    }
+  }, []);
 
   const resetForm = () => {
     setResident(null);
@@ -176,19 +201,20 @@ export default function NewDepositClient({ categories }: Props) {
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-6">
           <h3 className="text-lg font-semibold text-gray-900 text-left">1. Cari Data Warga</h3>
 
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Masukkan nama atau kode warga..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
-            />
-            <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
-              {isSearching ? <Loader2 size={20} className="animate-spin" /> : <Search size={20} />}
-            </span>
+          <div className="flex gap-2 items-start">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                placeholder="Masukkan nama atau kode warga..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+              />
+              <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
+                {isSearching ? <Loader2 size={20} className="animate-spin" /> : <Search size={20} />}
+              </span>
 
-            {results.length > 0 && (
+              {results.length > 0 && (
               <ul className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-y-auto">
                 {results.map((option) => (
                   <li key={option.id}>
@@ -205,7 +231,16 @@ export default function NewDepositClient({ categories }: Props) {
                   </li>
                 ))}
               </ul>
-            )}
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowScanner(true)}
+              className="shrink-0 flex items-center justify-center h-[50px] w-[50px] border border-gray-300 rounded-lg text-gray-600 hover:bg-green-50 hover:text-green-700 hover:border-green-300"
+              title="Scan QR kartu warga"
+            >
+              <QrCode size={22} />
+            </button>
           </div>
 
           {resident ? (
@@ -300,6 +335,10 @@ export default function NewDepositClient({ categories }: Props) {
           </form>
         </div>
       </div>
+
+      {showScanner && (
+        <QrScanner onClose={closeScanner} onResult={handleScanResult} />
+      )}
     </div>
   );
 }

@@ -34,6 +34,27 @@ export async function searchResidentsAction(query: string): Promise<ResidentOpti
   }));
 }
 
+// Cari warga dari hasil scan QR (exact match resident_code).
+export async function getResidentByCodeAction(
+  code: string
+): Promise<ResidentOption | null> {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) return null;
+
+  const residents = (await getResidents(normalized)) ?? [];
+  const match = residents.find(
+    (resident) => resident.resident_code.toUpperCase() === normalized
+  );
+  if (!match) return null;
+
+  return {
+    id: match.id,
+    full_name: match.full_name,
+    resident_code: match.resident_code,
+    total_points: match.total_points,
+  };
+}
+
 export async function createDepositAction(input: CreateDepositInput) {
   const { residentId, categoryId, weight } = input;
 
