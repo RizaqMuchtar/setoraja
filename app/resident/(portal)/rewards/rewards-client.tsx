@@ -34,20 +34,20 @@ export default function RewardsClient({
   const count = Object.values(lines).reduce((acc, qty) => acc + qty, 0);
 
   const handleAdd = (reward: RewardItem) => {
-    const prev = lines[reward.rewardId] ?? 0;
+    const prev = lines[reward.id] ?? 0;
     const desired = Math.min(prev + 1, reward.stock_quantity);
     if (desired === prev) return;
 
     setError("");
     setAddedId(reward.id);
-    setLines((state) => ({ ...state, [reward.rewardId]: desired }));
+    setLines((state) => ({ ...state, [reward.id]: desired }));
 
     startTransition(async () => {
       const result = await cartSetQuantityAction(reward.id, desired);
 
       if (!result.ok) {
         // Gagal di server: kembalikan angka ke keadaan semula.
-        setLines((state) => ({ ...state, [reward.rewardId]: prev }));
+        setLines((state) => ({ ...state, [reward.id]: prev }));
         setError(result.message);
         return;
       }
@@ -55,7 +55,7 @@ export default function RewardsClient({
       // Server bisa memotong jumlah sesuai stok.
       if (typeof result.quantity === "number" && result.quantity !== desired) {
         const finalQty = result.quantity;
-        setLines((state) => ({ ...state, [reward.rewardId]: finalQty }));
+        setLines((state) => ({ ...state, [reward.id]: finalQty }));
         setError(result.message);
       }
 
@@ -105,6 +105,7 @@ export default function RewardsClient({
               const qty = lines[reward.id] ?? 0;
               const outOfStock = reward.stock_quantity <= 0;
               const atMax = qty >= reward.stock_quantity;
+              const remaining = Math.max(reward.stock_quantity - qty, 0);
               const isAdded = addedId === reward.id;
               return (
                 <div
@@ -132,7 +133,7 @@ export default function RewardsClient({
                       {Number(reward.point_cost).toLocaleString("id-ID")} Poin
                     </p>
                     <p className="mt-0.5 text-[11px] text-gray-400">
-                      Sisa stok: {reward.stock_quantity}
+                      Sisa stok: {remaining}
                     </p>
 
                     {qty > 0 && (
