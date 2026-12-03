@@ -10,7 +10,6 @@ import {
   Package,
   Zap,
   AlertCircle,
-  Image as ImageIcon,
   Loader2,
   X,
 } from "lucide-react";
@@ -37,12 +36,18 @@ type Props = {
 };
 
 const LOW_STOCK_THRESHOLD = 10;
+const DEFAULT_REWARD_IMAGE = "/BankSampahLogoJosJis.png";
 
 export default function RewardsClient({ initialRewards }: Props) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
+
+  const markImageFailed = (id: string) => {
+    setFailedImages((prev) => new Set(prev).add(id));
+  };
 
   // State modal tambah/edit
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -212,17 +217,23 @@ export default function RewardsClient({ initialRewards }: Props) {
               )}
               {filteredRewards.map((item) => {
                 const lowStock = item.stock_quantity <= LOW_STOCK_THRESHOLD;
+                const imgSrc =
+                  item.image_url && !failedImages.has(item.id)
+                    ? item.image_url
+                    : DEFAULT_REWARD_IMAGE;
+                const isDefaultImage = imgSrc === DEFAULT_REWARD_IMAGE;
                 return (
                   <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center">
                         <div className="h-12 w-12 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 overflow-hidden border border-gray-200">
-                          {item.image_url ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={item.image_url} alt={item.item_name} className="h-full w-full object-cover" />
-                          ) : (
-                            <ImageIcon size={20} />
-                          )}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={imgSrc}
+                            alt={item.item_name}
+                            onError={() => markImageFailed(item.id)}
+                            className={`h-full w-full ${isDefaultImage ? "object-contain p-1" : "object-cover"}`}
+                          />
                         </div>
                         <div className="ml-4">
                           <div className="text-sm font-bold text-gray-900">{item.item_name}</div>

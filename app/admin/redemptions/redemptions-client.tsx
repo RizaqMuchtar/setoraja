@@ -11,27 +11,43 @@ import {
   Gift,
   Zap,
   Loader2,
+  Printer,
 } from "lucide-react";
 import ConfirmModal from "@/components/ui/confirm-modal";
-import { fulfillRedemptionAction } from "./actions";
-
-type Redemption = {
-  id: string;
-  resident_id: string;
-  reward_id: string;
-  quantity: number;
-  points_spent: number;
-  status: "pending" | "completed" | "canceled";
-  redemption_date: string;
-  fulfilled_at: string | null;
-  fulfilled_by: string | null;
-  resident?: { full_name: string; resident_code: string } | null;
-  reward?: { item_name: string } | null;
-};
+import ReceiptModal, {
+  printReceipt,
+  type ReceiptData,
+} from "@/components/receipt/redemption-receipt";
+import { fulfillTransactionAction } from "./actions";
+import type { Transaction } from "@/lib/api/redemptions";
 
 type Props = {
-  initialRedemptions: Redemption[];
+  initialTransactions: Transaction[];
 };
+
+function buildReceiptData(
+  tx: Transaction,
+  overrideStatus?: Transaction["status"]
+): ReceiptData {
+  return {
+    receipt_number: tx.receipt_number,
+    transaction_date: tx.transaction_date,
+    resident: {
+      full_name: tx.resident?.full_name ?? "-",
+      resident_code: tx.resident?.resident_code ?? "-",
+    },
+    items: (tx.items ?? []).map((it) => ({
+      item_name: it.reward?.item_name ?? "-",
+      quantity: it.quantity,
+      points_spent: it.points_spent,
+    })),
+    total_points: tx.total_points,
+    remaining_balance: tx.balance_after,
+    status: overrideStatus ?? tx.status,
+    fulfilled_at: tx.fulfilled_at,
+    officer_name: null,
+  };
+}
 
 type StatusFilter = "all" | "pending" | "completed";
 
@@ -53,43 +69,44 @@ function formatDate(value: string) {
   });
 }
 
-export default function RedemptionsClient({ initialRedemptions }: Props) {
+export default function RedemptionsClient({ initialTransactions }: Props) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
 
   // State modal konfirmasi
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
-    redemption: Redemption | null;
+    transaction: Transaction | null;
   }>({
     isOpen: false,
-    redemption: null,
+    transaction: null,
   });
 
-  const pendingCount = initialRedemptions.filter(
-    (r) => r.status === "pending"
+  const pendingCount = initialTransactions.filter(
+    (t) => t.status === "pending"
   ).length;
 
-  const filteredRedemptions = initialRedemptions.filter((r) => {
+  const filteredTransactions = initialTransactions.filter((t) => {
     const matchStatus =
-      statusFilter === "all" ? true : r.status === statusFilter;
+      statusFilter === "all" ? true : t.status === statusFilter;
     const query = searchQuery.toLowerCase();
     const matchSearch =
-      (r.resident?.full_name ?? "").toLowerCase().includes(query) ||
-      (r.resident?.resident_code ?? "").toLowerCase().includes(query) ||
-      (r.reward?.item_name ?? "").toLowerCase().includes(query);
+      (t.resident?.full_name ?? "").toLowerCase().includes(query) ||
+      (t.resident?.resident_code ?? "").toLowerCase().includes(query) ||
+      t.receipt_number.toLowerCase().includes(query) ||
+      (t.items ?? []).some((it) =>
+        (it.reward?.item_name ?? "").toLowerCase().includes(query)
+      );
     return matchStatus && matchSearch;
   });
 
-  const handleFulfill = (redemption: Redemption) => {
-    setConfirmModal({
-      isOpen: true,
-      redemption,
-    });
+  const handleFulfill = (transaction: Transaction) => {
+    setConfirmModal({ isOpen: true, transaction });
   };
 
   const closeConfirmModal = () => {
@@ -97,17 +114,22 @@ export default function RedemptionsClient({ initialRedemptions }: Props) {
     setConfirmModal((prev) => ({ ...prev, isOpen: false }));
   };
 
+  const handlePrintReceipt = (transaction: Transaction) => {
+    printReceipt(buildReceiptData(transaction));
+  };
+
   const handleConfirmFulfill = () => {
-    const { redemption } = confirmModal;
-    if (!redemption) return;
+    const { transaction } = confirmModal;
+    if (!transaction) return;
 
     setError("");
-    setProcessingId(redemption.id);
+    setProcessingId(transaction.id);
 
     startTransition(async () => {
       try {
-        await fulfillRedemptionAction(redemption.id);
-        setConfirmModal((prev) => ({ ...prev, isOpen: false, redemption: null }));
+        await fulfillTransactionAction(transaction.id);
+        setConfirmModal((prev) => ({ ...prev, isOpen: false, transaction: null }));
+        setReceiptData(buildReceiptData(transaction, "completed"));
         router.refresh();
       } catch (err) {
         setError(
@@ -161,7 +183,7 @@ export default function RedemptionsClient({ initialRedemptions }: Props) {
             </span>
             <input
               type="text"
-              placeholder="Cari warga atau barang..."
+              placeholder="Cari warga, nomor struk, atau barang..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-green-500 focus:border-green-500"
@@ -173,99 +195,123 @@ export default function RedemptionsClient({ initialRedemptions }: Props) {
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">No. Struk</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tanggal</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Warga</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Hadiah</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jumlah</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Poin</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item Hadiah</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total Poin</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Waktu Penukaran</th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Aksi</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {filteredRedemptions.length === 0 && (
+              {filteredTransactions.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-gray-400">
+                  <td colSpan={8} className="px-6 py-12 text-center text-sm text-gray-400">
                     Tidak ada permintaan penukaran.
                   </td>
                 </tr>
               )}
-              {filteredRedemptions.map((item) => (
-                <tr key={item.id} className="hover:bg-gray-50 transition-colors">
+              {filteredTransactions.map((tx) => (
+                <tr key={tx.id} className="hover:bg-gray-50 transition-colors align-top">
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">{formatDate(item.redemption_date)}</div>
-                    <div className="text-xs text-gray-400">{item.id.slice(0, 8)}</div>
+                    <div className="text-sm font-semibold text-gray-900">{tx.receipt_number}</div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm text-gray-900">{formatDate(tx.transaction_date)}</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center text-sm font-medium text-gray-900">
                       <User size={14} className="mr-2 text-gray-400" />
-                      {item.resident?.full_name ?? "-"}
-                      {item.resident?.resident_code && (
+                      {tx.resident?.full_name ?? "-"}
+                      {tx.resident?.resident_code && (
                         <span className="ml-2 text-xs text-gray-400">
-                          ({item.resident.resident_code})
+                          ({tx.resident.resident_code})
                         </span>
                       )}
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center text-sm text-gray-600">
-                      <Gift size={14} className="mr-2 text-pink-500" />
-                      {item.reward?.item_name ?? "-"}
+                  <td className="px-6 py-4">
+                    <div className="space-y-1">
+                      {(tx.items ?? []).map((it) => (
+                        <div key={it.id} className="flex items-center text-sm text-gray-600">
+                          <Gift size={14} className="mr-2 text-pink-500 shrink-0" />
+                          {it.reward?.item_name ?? "-"}
+                          <span className="ml-1 text-xs text-gray-400">x{it.quantity}</span>
+                        </div>
+                      ))}
                     </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="text-sm text-gray-600">{item.quantity}x</span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center text-sm font-bold text-red-600">
                       <Zap size={14} className="mr-1" />
-                      -{Number(item.points_spent).toLocaleString("id-ID")} Poin
+                      -{Number(tx.total_points).toLocaleString("id-ID")} Poin
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span
                       className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                        item.status === "pending"
+                        tx.status === "pending"
                           ? "bg-amber-100 text-amber-800"
-                          : item.status === "completed"
+                          : tx.status === "completed"
                           ? "bg-green-100 text-green-800"
                           : "bg-red-100 text-red-800"
                       }`}
                     >
-                      {item.status === "pending"
+                      {tx.status === "pending"
                         ? "Menunggu Diambil"
-                        : item.status === "completed"
+                        : tx.status === "completed"
                         ? "Selesai"
                         : "Dibatalkan"}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    {item.status === "pending" ? (
-                      <button
-                        onClick={() => handleFulfill(item)}
-                        disabled={isPending}
-                        className="inline-flex items-center px-3 py-1 border border-transparent text-xs font-bold rounded shadow-sm text-white bg-green-600 hover:bg-green-700 disabled:opacity-50"
-                      >
-                        {isPending && processingId === item.id && (
-                          <Loader2 className="animate-spin mr-1 h-3 w-3" />
-                        )}
-                        Serahkan Barang
-                      </button>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    {tx.fulfilled_at ? (
+                      <div className="flex items-center text-sm text-gray-900">
+                        <CheckCircle2 size={14} className="mr-1 text-green-500" />
+                        {formatDate(tx.fulfilled_at)}
+                      </div>
                     ) : (
-                      <span className="inline-flex items-center text-xs text-gray-400">
-                        {item.status === "completed" ? (
-                          <>
-                            <CheckCircle2 size={14} className="mr-1 text-green-500" />
-                            Selesai
-                          </>
-                        ) : (
-                          <>
-                            <XCircle size={14} className="mr-1 text-red-400" />
-                            Dibatalkan
-                          </>
-                        )}
-                      </span>
+                      <span className="text-sm text-gray-400">-</span>
                     )}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <div className="inline-flex flex-col items-end gap-2">
+                      {tx.status === "pending" ? (
+                        <button
+                          onClick={() => handleFulfill(tx)}
+                          disabled={isPending}
+                          className="inline-flex items-center px-3 py-1 border border-transparent text-xs font-bold rounded shadow-sm text-white bg-green-600 hover:bg-green-700 disabled:opacity-50"
+                        >
+                          {isPending && processingId === tx.id && (
+                            <Loader2 className="animate-spin mr-1 h-3 w-3" />
+                          )}
+                          Serahkan Semua
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center text-xs text-gray-400">
+                          {tx.status === "completed" ? (
+                            <>
+                              <CheckCircle2 size={14} className="mr-1 text-green-500" />
+                              Selesai
+                            </>
+                          ) : (
+                            <>
+                              <XCircle size={14} className="mr-1 text-red-400" />
+                              Dibatalkan
+                            </>
+                          )}
+                        </span>
+                      )}
+                      <button
+                        onClick={() => handlePrintReceipt(tx)}
+                        className="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50"
+                      >
+                        <Printer size={14} className="mr-1" />
+                        Cetak Struk
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -279,22 +325,22 @@ export default function RedemptionsClient({ initialRedemptions }: Props) {
         title="Konfirmasi Penyerahan"
         message={
           <>
-            Serahkan{" "}
-            <strong>
-              {confirmModal.redemption?.reward?.item_name ?? "hadiah"}
-            </strong>{" "}
-            kepada{" "}
-            <strong>
-              {confirmModal.redemption?.resident?.full_name ?? "warga ini"}
-            </strong>
-            ?
+            Serahkan semua item pada struk{" "}
+            <strong>{confirmModal.transaction?.receipt_number}</strong> kepada{" "}
+            <strong>{confirmModal.transaction?.resident?.full_name ?? "warga ini"}</strong>?
           </>
         }
-        confirmLabel="Serahkan Hadiah"
+        confirmLabel="Serahkan Semua"
         variant="success"
         isPending={isPending}
         onConfirm={handleConfirmFulfill}
         onCancel={closeConfirmModal}
+      />
+
+      <ReceiptModal
+        data={receiptData}
+        isOpen={receiptData !== null}
+        onClose={() => setReceiptData(null)}
       />
     </div>
   );

@@ -90,9 +90,25 @@ export interface Database {
           redemption_date: string
           fulfilled_at: string | null
           fulfilled_by: string | null
+          transaction_id: string | null
         }
         Insert: Omit<Database['public']['Tables']['redemptions']['Row'], 'id' | 'redemption_date' | 'fulfilled_at' | 'fulfilled_by'>
         Update: Partial<Database['public']['Tables']['redemptions']['Insert']>
+      }
+      transactions: {
+        Row: {
+          id: string
+          receipt_number: string
+          resident_id: string
+          status: 'pending' | 'completed' | 'canceled'
+          total_points: number
+          balance_after: number
+          transaction_date: string
+          fulfilled_at: string | null
+          fulfilled_by: string | null
+        }
+        Insert: Omit<Database['public']['Tables']['transactions']['Row'], 'id' | 'receipt_number' | 'transaction_date' | 'fulfilled_at' | 'fulfilled_by'>
+        Update: Partial<Database['public']['Tables']['transactions']['Insert']>
       }
     }
     Functions: {
@@ -109,6 +125,7 @@ export interface Database {
           message: string
           new_balance?: number
           points_spent?: number
+          receipt_number?: string
         }
       }
       increment_user_points: {

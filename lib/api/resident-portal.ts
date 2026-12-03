@@ -82,6 +82,40 @@ export async function getResidentRedemptions(residentId: string) {
   return data as unknown as ResidentRedemption[];
 }
 
+export type ResidentTransaction = {
+  id: string;
+  receipt_number: string;
+  status: 'pending' | 'completed' | 'canceled';
+  total_points: number;
+  balance_after: number;
+  transaction_date: string;
+  items: {
+    quantity: number;
+    points_spent: number;
+    reward: { item_name: string } | null;
+  }[];
+};
+
+export async function getResidentTransactions(residentId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('transactions')
+    .select(`
+      id,
+      receipt_number,
+      status,
+      total_points,
+      balance_after,
+      transaction_date,
+      items:redemptions(quantity, points_spent, reward:rewards!redemptions_reward_id_fkey(item_name))
+    `)
+    .eq('resident_id', residentId)
+    .order('transaction_date', { ascending: false });
+
+  if (error) throw error;
+  return data as unknown as ResidentTransaction[];
+}
+
 /**
  * Memanggil RPC `redeem_reward` (atomic) yang memvalidasi poin & stok,
  * lalu memotong poin, mengurangi stok, dan membuat record penukaran.

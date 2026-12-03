@@ -1,7 +1,8 @@
 import { getResidentSession } from "@/lib/auth/resident-session";
 import {
   getResidentDeposits,
-  getResidentRedemptions,
+  getResidentTransactions,
+  getResidentById,
 } from "@/lib/api/resident-portal";
 import HistoryClient from "./history-client";
 
@@ -9,10 +10,20 @@ export default async function HistoryPage() {
   const session = await getResidentSession();
   if (!session) return null;
 
-  const [deposits, redemptions] = await Promise.all([
+  const [deposits, transactions, resident] = await Promise.all([
     getResidentDeposits(session.id),
-    getResidentRedemptions(session.id),
+    getResidentTransactions(session.id),
+    getResidentById(session.id),
   ]);
 
-  return <HistoryClient deposits={deposits} redemptions={redemptions} />;
+  return (
+    <HistoryClient
+      deposits={deposits}
+      transactions={transactions}
+      resident={{
+        full_name: resident?.full_name ?? "-",
+        resident_code: resident?.resident_code ?? "-",
+      }}
+    />
+  );
 }

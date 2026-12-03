@@ -6,13 +6,14 @@ import {
   ShoppingCart,
   Coins,
   Plus,
-  Package,
   Check,
   AlertCircle,
 } from "lucide-react";
 import { cartSetQuantityAction } from "@/app/resident/actions";
 import type { RewardItem } from "@/lib/api/resident-portal";
 import type { CartLine } from "@/lib/api/cart";
+
+const DEFAULT_REWARD_IMAGE = "/BankSampahLogoJosJis.png";
 
 export default function RewardsClient({
   rewards,
@@ -29,7 +30,12 @@ export default function RewardsClient({
   );
   const [addedId, setAddedId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
   const [, startTransition] = useTransition();
+
+  const markImageFailed = (id: string) => {
+    setFailedImages((prev) => new Set(prev).add(id));
+  };
 
   const count = Object.values(lines).reduce((acc, qty) => acc + qty, 0);
 
@@ -107,22 +113,24 @@ export default function RewardsClient({
               const atMax = qty >= reward.stock_quantity;
               const remaining = Math.max(reward.stock_quantity - qty, 0);
               const isAdded = addedId === reward.id;
+              const imgSrc =
+                reward.image_url && !failedImages.has(reward.id)
+                  ? reward.image_url
+                  : DEFAULT_REWARD_IMAGE;
+              const isDefaultImage = imgSrc === DEFAULT_REWARD_IMAGE;
               return (
                 <div
                   key={reward.id}
                   className="flex flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
                 >
                   <div className="flex h-28 items-center justify-center bg-gray-50 text-gray-300">
-                    {reward.image_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={reward.image_url}
-                        alt={reward.item_name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <Package size={32} />
-                    )}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imgSrc}
+                      alt={reward.item_name}
+                      onError={() => markImageFailed(reward.id)}
+                      className={`h-full w-full ${isDefaultImage ? "object-contain p-2" : "object-cover"}`}
+                    />
                   </div>
 
                   <div className="flex flex-1 flex-col p-3">
