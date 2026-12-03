@@ -1,14 +1,20 @@
 import Link from "next/link";
-import { Recycle, LogIn, ShieldCheck } from "lucide-react";
+import Image from "next/image";
+import { LogIn, ShieldCheck } from "lucide-react";
 import MobileFrame from "@/components/resident/mobile-frame";
 
 export default function RootPage() {
   return (
     <MobileFrame>
       <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-green-100 text-green-700">
-          <Recycle size={44} />
-        </div>
+        <Image
+          src="/BankSampahLogoJosJis.png"
+          alt="Logo SetorAja"
+          width={80}
+          height={80}
+          priority
+          className="h-20 w-20 object-contain"
+        />
         <h1 className="mt-6 text-3xl font-extrabold text-green-700">SetorAja</h1>
         <p className="mt-2 text-sm text-gray-600">Ubah Sampah Jadi Berkah</p>
 
