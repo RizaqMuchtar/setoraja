@@ -19,6 +19,7 @@ import {
   cartSetQuantityAction,
   checkoutAction,
 } from "@/app/resident/actions";
+import ConfirmModal from "@/components/ui/confirm-modal";
 import type { CartLine } from "@/lib/api/cart";
 
 export default function CartClient({
@@ -32,8 +33,10 @@ export default function CartClient({
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const total = items.reduce((acc, i) => acc + i.pointCost * i.quantity, 0);
+  const remaining = balance - total;
   const insufficient = total > balance;
   const hasUnavailable = items.some((i) => !i.isActive);
   const canCheckout =
@@ -93,12 +96,18 @@ export default function CartClient({
 
   const handleCheckout = () => {
     setError("");
+    setConfirmOpen(true);
+  };
+
+  const confirmCheckout = () => {
     startTransition(async () => {
       const result = await checkoutAction();
       if (result.ok) {
+        setConfirmOpen(false);
         setItems([]);
         setSuccess(result.message);
       } else {
+        setConfirmOpen(false);
         setError(result.message);
       }
     });
@@ -263,6 +272,41 @@ export default function CartClient({
           </div>
         </>
       )}
+
+      <ConfirmModal
+        isOpen={confirmOpen}
+        title="Konfirmasi Penukaran"
+        confirmLabel="Ya, Tukar Sekarang"
+        variant="success"
+        isPending={isPending}
+        onConfirm={confirmCheckout}
+        onCancel={() => setConfirmOpen(false)}
+        message={
+          <div className="space-y-2 text-left">
+            <p className="text-gray-500">
+              Pastikan rincian poin di bawah sudah benar sebelum menukar.
+            </p>
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500">Poin saat ini</span>
+              <span className="font-semibold text-gray-900">
+                {Number(balance).toLocaleString("id-ID")} Poin
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500">Total ditukar</span>
+              <span className="font-semibold text-amber-600">
+                -{Number(total).toLocaleString("id-ID")} Poin
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-gray-100 pt-2">
+              <span className="text-gray-500">Poin setelah ditukar</span>
+              <span className="font-bold text-green-700">
+                {Number(remaining).toLocaleString("id-ID")} Poin
+              </span>
+            </div>
+          </div>
+        }
+      />
     </div>
   );
 }
